@@ -1,3 +1,22 @@
+import streamlit as st
+import cv2
+import time
+import tempfile
+import os
+from ultralytics import YOLO
+
+# --------------------------------
+# PAGE CONFIGURATION
+# --------------------------------
+
+st.set_page_config(
+    page_title="Object Detection and Tracking",
+    page_icon="🎯",
+    layout="wide"
+)
+
+st.title("🎯 Object Detection and Tracking")
+
 st.markdown("""
 ### Project Information
 
@@ -5,37 +24,31 @@ st.markdown("""
 - Tracking Algorithm: ByteTrack
 - Video Processing: OpenCV
 - Interface: Streamlit
-- Language: Python
+- Programming Language: Python
 """)
-import streamlit as st
-import cv2
-import time
-import tempfile
-from ultralytics import YOLO
 
-# Page configuration
-st.set_page_config(
-    page_title="Object Detection System",
-    page_icon="🎯",
-    layout="wide"
-)
+st.divider()
 
-st.title("🎯 Real-Time Object Detection & Tracking")
+# --------------------------------
+# LOAD YOLO MODEL
+# --------------------------------
 
-st.write(
-    "AI-powered object detection and tracking "
-    "using YOLOv8, OpenCV and ByteTrack."
-)
-
-# Load model
 @st.cache_resource
 def load_model():
     return YOLO("yolov8n.pt")
 
-model = load_model()
+try:
+    model = load_model()
+    st.success("YOLO model loaded successfully!")
+except Exception as e:
+    st.error(f"Model loading error: {e}")
+    st.stop()
 
-# Sidebar
-st.sidebar.header("Settings")
+# --------------------------------
+# SIDEBAR SETTINGS
+# --------------------------------
+
+st.sidebar.header("Detection Settings")
 
 source = st.sidebar.selectbox(
     "Select Input Source",
@@ -44,10 +57,11 @@ source = st.sidebar.selectbox(
 
 confidence = st.sidebar.slider(
     "Confidence Threshold",
-    0.1, 1.0, 0.25
+    0.1,
+    1.0,
+    0.25
 )
 
-# Video input
 video_file = None
 
 if source == "Video File":
@@ -56,9 +70,15 @@ if source == "Video File":
         type=["mp4", "avi", "mov"]
     )
 
+# --------------------------------
+# START DETECTION
+# --------------------------------
+
 start = st.button("Start Detection")
 
 if start:
+
+    temp_path = None
 
     if source == "Video File" and video_file is None:
         st.warning("Please upload a video first.")
@@ -68,17 +88,22 @@ if start:
         cap = cv2.VideoCapture(0)
 
     else:
-        temp_file = tempfile.NamedTemporaryFile(
+        with tempfile.NamedTemporaryFile(
             delete=False,
             suffix=".mp4"
-        )
-        temp_file.write(video_file.read())
-        temp_file.close()
+        ) as temp:
+            temp.write(video_file.read())
+            temp_path = temp.name
 
-        cap = cv2.VideoCapture(temp_file.name)
+        cap = cv2.VideoCapture(temp_path)
 
     if not cap.isOpened():
         st.error("Unable to open video source.")
+        cap.release()
+
+        if temp_path and os.path.exists(temp_path):
+            os.remove(temp_path)
+
         st.stop()
 
     frame_placeholder = st.empty()
@@ -92,6 +117,8 @@ if start:
     unique_objects = set()
 
     prev_time = time.time()
+
+    stop = st.button("Stop Detection")
 
     while cap.isOpened():
 
@@ -125,20 +152,17 @@ if start:
 
         prev_time = current_time
 
-        # Convert frame to RGB
         annotated_frame = cv2.cvtColor(
             annotated_frame,
             cv2.COLOR_BGR2RGB
         )
 
-        # Display frame
         frame_placeholder.image(
             annotated_frame,
             channels="RGB",
             use_container_width=True
         )
 
-        # Update metrics
         object_metric.metric(
             "Objects Detected",
             object_count
@@ -154,6 +178,19 @@ if start:
             f"{fps:.2f}"
         )
 
+        if stop:
+            break
+
     cap.release()
 
+    if temp_path and os.path.exists(temp_path):
+        os.remove(temp_path)
+
     st.success("Detection completed!")
+
+st.divider()
+
+st.caption(
+    "CodeAlpha Internship | Task 4 | "
+    "Real-Time Object Detection and Tracking"
+)
